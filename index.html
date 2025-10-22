@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"/>
+<title>Para Mi Niña 💖</title>
+<meta name="theme-color" content="#0b0b16"/>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: #0b0b16; color:#fff; overflow: hidden;
+    font-family: system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,"Noto Sans",Arial,sans-serif;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #stars { z-index: 0; }
+  #petals { z-index: 1; }
+
+  /* Glow del corazón (capa sutil) */
+  .heart-glow {
+    position: fixed; inset: 0; display: grid; place-items: center; z-index: 2; pointer-events: none;
+    filter: drop-shadow(0 0 40px rgba(255, 91, 157,.45)) drop-shadow(0 0 80px rgba(255, 91, 157,.35));
+  }
+  .heart-core {
+    width: min(64vmin, 380px); aspect-ratio: 1/1;
+    background:
+      radial-gradient(40% 60% at 35% 35%, #ff7ab9 0 40%, transparent 55%),
+      radial-gradient(40% 60% at 65% 35%, #ff7ab9 0 40%, transparent 55%),
+      radial-gradient(70% 60% at 50% 60%, #ff3d7a 0 36%, transparent 50%);
+    transform: rotate(45deg) scale(.94);
+    animation: beat 1.8s ease-in-out infinite, floaty 10s ease-in-out infinite alternate;
+    opacity:.6;
+  }
+  @keyframes beat { 0%,100%{ transform: rotate(45deg) scale(.92) } 30%{ transform: rotate(45deg) scale(1.02) } 60%{ transform: rotate(45deg) scale(.95) } }
+  @keyframes floaty { from{ translate:0 0 } to{ translate:0 -6px } }
+
+  /* Burbujas de frases */
+  .bubble {
+    position: fixed; left: -40vw; top: 50%;
+    transform: translateY(-50%);
+    z-index: 3; pointer-events: none;
+    background: rgba(255,255,255,.08);
+    color:#fff; border:1px solid rgba(255,255,255,.16);
+    padding: 10px 14px; border-radius: 999px;
+    backdrop-filter: blur(6px);
+    font-weight: 700; letter-spacing: .2px; white-space: nowrap;
+    filter: drop-shadow(0 6px 18px rgba(0,0,0,.35));
+    opacity: 0; animation: fly var(--dur) linear forwards;
+  }
+  @keyframes fly {
+    0%   { transform: translate(-20vw, var(--y)) rotate(var(--rot)); opacity: 0 }
+    10%  { opacity: 1 }
+    90%  { opacity: 1 }
+    100% { transform: translate(120vw, var(--y)) rotate(calc(var(--rot) + 8deg)); opacity: 0 }
+  }
+
+  /* Texto de carta (máquina de escribir) */
+  .text {
+    position: fixed; bottom: 8vh; left: 50%; transform: translateX(-50%);
+    z-index: 4; text-align: center; width: min(92vw, 820px);
+    font-size: clamp(1rem, 3.6vw, 1.18rem); line-height: 1.85;
+    text-shadow: 0 2px 24px rgba(0,0,0,.6);
+    white-space: pre-wrap;
+  }
+  .cursor { display:inline-block; width:10px; height:1.1em; margin-left:4px; border-radius:2px; background:#fff; opacity:.9; vertical-align:-0.2em; animation: blink .9s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:.15 } }
+
+  /* Panel de controles minimal */
+  .ui {
+    position: fixed; right: 10px; top: 10px; z-index: 10;
+    background: rgba(12,12,22,.6); border:1px solid rgba(255,255,255,.12);
+    border-radius: 12px; padding: 10px; display: grid; gap: 8px;
+    font-size: .9rem; backdrop-filter: blur(6px);
+  }
+  .ui label { display: grid; gap: 6px; }
+  .ui select, .ui input[type="color"] {
+    appearance: none; border:1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08);
+    color:#fff; padding: 6px 8px; border-radius: 8px; cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+  <!-- Estrellas y pétalos -->
+  <canvas id="stars"></canvas>
+  <canvas id="petals"></canvas>
+
+  <!-- Glow del corazón -->
+  <div class="heart-glow"><div class="heart-core" aria-hidden="true"></div></div>
+
+  <!-- Frases animadas -->
+  <div id="bubbles"></div>
+
+  <!-- Carta -->
+  <div class="text" id="text"><span id="cursor" class="cursor"></span></div>
+
+  <!-- Música (coloca un archivo con este nombre al lado del HTML) -->
+  <audio id="music" src="music/tu forma de ser.m4a" preload="auto" autoplay></audio>
+
+  <!-- Controles -->
+  <div class="ui">
+    <label>Color de fondo
+      <input id="bg" type="color" value="#0b0b16">
+    </label>
+    <label>Paleta de pétalos
+      <select id="palette">
+        <option value="rose">Rosas</option>
+        <option value="pink" selected>Rosa suave</option>
+        <option value="white">Blancos</option>
+        <option value="blue">Azules</option>
+        <option value="rainbow">Arcoíris</option>
+      </select>
+    </label>
+  </div>
+
+<script>
+/* =================== FRASES =================== */
+const FRASES = [
+  "Tu sonrisa ilumina mi vida ✨",
+  "El tiempo se detiene contigo ⏳💫",
+  "Mi refugio favorito eres tú 🏡💞",
+  "Te amo cada día más 💖",
+  "Eres mi hogar y mi norte 🌙",
+  "Mi destino eres tú 🌜✨",
+  "Tu voz es mi calma 🕊️",
+  "Mi niña, gracias por existir 💐",
+  "Eres la paz que buscaba 🌿",
+  "Con tus ojos encuentro rumbo 🧭",
+  "Mi abrazo te pertenece 🤍",
+  "Me haces creer en lo imposible ✨",
+  "Donde estás, florezco 🌷",
+  "Mi hoy y mi mañana eres tú ☀️",
+  "Mi corazón late a tu ritmo 💓",
+  "Eres mi luz en los días nublados ☁️",
+  "Tus manos son mi casa 🫶",
+  "Tu risa cura mis noches 🌙",
+  "Cada día me enseñas a amar 💫",
+  "Si dudas, mírame: aquí estoy 🛡️",
+  "Tu nombre es mi oración suave 💭",
+  "Lo mejor de mí nace contigo 🌸",
+  "Elegirte es mi decisión favorita 💍"
+];
+
+/* =================== MENSAJE =================== */
+const MENSAJE = [
+  "Lo mejor que me ha pasado en la vida ha sido coincidir contigo,",
+  "enamorarme de ti y descubrir que cada día me gustas más y más.",
+  "",
+  "Eres quien ilumina mi mundo entero,",
+  "no soy perfecto ni el más audaz; en realidad, soy algo torpe,",
+  "pero siempre me esfuerzo por demostrarte cuánto te amo.",
+  "",
+  "Me pasaría toda la vida haciéndote sentir amada y feliz,",
+  "cuidando hasta el más mínimo detalle solo para verte sonreír.",
+  "",
+  "Eres mi razón, mi calma y mi ilusión.",
+  "Cada momento contigo vale más que cualquier sueño.",
+  "",
+  "Te amo mi niña de hermosos ojos💖"
+];
+
+/* ============== ESTRELLAS (FONDO) + FUGACES ============== */
+const stars = document.getElementById('stars');
+const sctx  = stars.getContext('2d',{alpha:true});
+function sizeStars(){ stars.width = innerWidth; stars.height = innerHeight; }
+addEventListener('resize', sizeStars); sizeStars();
+
+// Estrellas fijas y titilantes
+const BASE_STAR_COUNT = 200; // aumenta/dismuye densidad base
+const SCALE = Math.max(1, Math.sqrt((innerWidth*innerHeight)/ (1280*720)));
+const pts = Array.from({length: Math.min(550, Math.floor(BASE_STAR_COUNT*SCALE))}, () => ({
+  x: Math.random()*stars.width,
+  y: Math.random()*stars.height,
+  r: Math.random()*1.6 + 0.3,
+  tw: Math.random()*Math.PI*2
+}));
+
+// ===== Estrellas fugaces =====
+const shooters = [];
+function rr(a,b){ return a + Math.random()*(b-a); }
+
+function spawnShooter(){
+  // origen preferente arriba/izquierda; también mezcla derecha/arriba para variedad
+  const side = Math.random();
+  let startX, startY, dir = 1;
+
+  if (side < 0.6) { // arriba-izquierda -> abajo-derecha
+    startX = rr(-80, stars.width*0.25);
+    startY = rr(-40, stars.height*0.35);
+    dir = 1;
+  } else { // arriba-derecha -> abajo-izquierda
+    startX = rr(stars.width*0.75, stars.width+80);
+    startY = rr(-40, stars.height*0.35);
+    dir = -1;
+  }
+
+  const speed = rr(0.7, 1.2); // px/ms (700–1200 px/s)
+  const angle = rr(18*Math.PI/180, 32*Math.PI/180);
+  const vx = Math.cos(angle)*speed*dir;
+  const vy = Math.sin(angle)*speed;
+
+  shooters.push({
+    x: startX, y: startY, vx, vy,
+    life: 0,
+    maxLife: rr(650, 1200), // vida ms
+    trail: rr(130, 230),    // largo de cola px
+    glow: rr(8, 16)         // brillo
+  });
+}
+
+let last = performance.now();
+(function drawStars(now){
+  requestAnimationFrame(drawStars);
+  const t = now ?? performance.now();
+  const dt = Math.min(50, t - last); // límite de paso para estabilidad
+  last = t;
+
+  // Fondo
+  sctx.clearRect(0,0,stars.width,stars.height);
+
+  // Estrellas titilantes
+  for(const p of pts){
+    p.tw += 0.02;
+    const a = 0.3 + Math.sin(p.tw)*0.3 + 0.4;
+    sctx.globalAlpha = a;
+    sctx.fillStyle = '#fff';
+    sctx.beginPath();
+    sctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+    sctx.fill();
+  }
+
+  // Spawner de fugaces (máx 3 activas a la vez)
+  if (shooters.length < 3 && Math.random() < 0.02) spawnShooter();
+
+  // Dibujar fugaces
+  for (let i = shooters.length - 1; i >= 0; i--){
+    const s = shooters[i];
+    s.life += dt;
+
+    // Avanzar
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+
+    // Cola (trazo con degradado)
+    const tailX = s.x - s.vx * (s.trail / (s.vx*1000));
+    const tailY = s.y - s.vy * (s.trail / (s.vy*1000));
+
+    const g = sctx.createLinearGradient(tailX, tailY, s.x, s.y);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.45, 'rgba(255,255,255,0.25)');
+    g.addColorStop(1, 'rgba(255,255,255,0.98)');
+
+    sctx.globalAlpha = 1;
+    sctx.strokeStyle = g;
+    sctx.lineWidth = 2;
+    sctx.lineCap = 'round';
+    sctx.shadowColor = '#ffffff';
+    sctx.shadowBlur = s.glow;
+
+    sctx.beginPath();
+    sctx.moveTo(tailX, tailY);
+    sctx.lineTo(s.x, s.y);
+    sctx.stroke();
+
+    // Punto brillante al frente
+    sctx.shadowBlur = s.glow * 1.25;
+    sctx.fillStyle = '#fff';
+    sctx.beginPath();
+    sctx.arc(s.x, s.y, 1.4, 0, Math.PI*2);
+    sctx.fill();
+
+    // Muerte por tiempo o fuera de pantalla
+    const off = (s.x < -140 || s.x > stars.width + 140 || s.y > stars.height + 140);
+    if (s.life > s.maxLife || off) shooters.splice(i,1);
+  }
+})();
+
+/* ============== PÉTALOS (CORAZÓN + FÍSICA) ============== */
+const petals = document.getElementById('petals');
+const ctx    = petals.getContext('2d');
+function sizePetals(){ petals.width = innerWidth; petals.height = innerHeight; }
+addEventListener('resize', sizePetals); sizePetals();
+
+const palettes = {
+  rose:   ['#ff4d88','#ff6aa8','#ff8fc0','#ffb3d6'],
+  pink:   ['#ff5fa2','#ff7ab9','#ffa2d1','#ffd1e9'],
+  white:  ['#ffffff','#f4f4f4','#e9e9e9','#dcdcdc'],
+  blue:   ['#6cc0ff','#4ea8ff','#7fd2ff','#a5e4ff'],
+  rainbow:['#ff5fa2','#ffcd57','#7be475','#6cc0ff','#c59cff']
+};
+let currentPalette = palettes.pink;
+
+const N = Math.min(600, Math.floor((innerWidth*innerHeight)/3500)); // densidad adaptativa
+const parts = [];
+
+/* Forma objetivo: corazón paramétrico */
+function heartPoint(t, scale=1){
+  // cardioide suave
+  const x = 16*Math.pow(Math.sin(t),3);
+  const y = 13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+  return {x:x*scale, y:-y*scale};
+}
+
+function makePetal(i){
+  const t = Math.random()*Math.PI*2;
+  const {x,y} = heartPoint(t, Math.min(innerWidth,innerHeight)/32);
+  const cx = petals.width/2  + x + (Math.random()*16-8);
+  const cy = petals.height/2 + y + (Math.random()*16-8);
+  return {
+    x: cx, y: cy,
+    vx: (Math.random()-0.5)*0.3,
+    vy: (Math.random()-0.5)*0.3,
+    ax: 0, ay: 0,
+    ang: Math.random()*Math.PI*2,
+    spin:(Math.random()*0.06-0.03),
+    size: Math.random()*2 + 1.5,
+    life: 1, // 1->0
+    seed: Math.random()*Math.PI*2,
+    targetT: t
+  };
+}
+for(let i=0;i<N;i++) parts.push(makePetal(i));
+
+/* Interacción puntero */
+let pointer = {x: -9999, y:-9999, active:false};
+function onPointer(e){
+  const x = e.touches? e.touches[0].clientX : e.clientX;
+  const y = e.touches? e.touches[0].clientY : e.clientY;
+  pointer = {x,y, active:true};
+}
+addEventListener('mousemove', onPointer);
+addEventListener('touchmove', onPointer, {passive:true});
+addEventListener('touchstart', onPointer, {passive:true});
+addEventListener('mouseleave', ()=>pointer.active=false);
+addEventListener('touchend', ()=>pointer.active=false);
+
+/* Dibujo de pétalo (forma orgánica con degradé) */
+function drawPetal(p, color){
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.ang);
+  const g = ctx.createRadialGradient(0,0,0, 0,0,p.size*3.2);
+  g.addColorStop(0, color);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.quadraticCurveTo(p.size*1.2,-p.size*1.2, 0, -p.size*2.2);
+  ctx.quadraticCurveTo(-p.size*1.2,-p.size*1.2, 0,0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function step(){
+  ctx.clearRect(0,0,petals.width,petals.height);
+
+  for(const p of parts){
+    // fuerza hacia punto objetivo en el corazón
+    const tp = heartPoint(p.targetT, Math.min(innerWidth,innerHeight)/32);
+    const tx = petals.width/2 + tp.x, ty = petals.height/2 + tp.y;
+    const dx = tx - p.x, dy = ty - p.y;
+    const dist = Math.hypot(dx,dy) + 0.001;
+    const k = 0.015; // atracción
+    p.ax = dx* k;
+    p.ay = dy* k;
+
+    // repulsión por puntero (dispersión)
+    if(pointer.active){
+      const rx = p.x - pointer.x, ry = p.y - pointer.y;
+      const d2 = rx*rx + ry*ry;
+      const force = Math.min(22000/(d2+2000), 1.2);
+      p.ax += (rx/dist)*force;
+      p.ay += (ry/dist)*force;
+    }
+
+    // turbulencia leve (viento)
+    const wind = Math.sin(p.seed + performance.now()/900)*0.02;
+    p.ax += wind;
+
+    // integrar
+    p.vx = (p.vx + p.ax)*0.96;
+    p.vy = (p.vy + p.ay)*0.96;
+    p.x  += p.vx;
+    p.y  += p.vy;
+    p.ang += p.spin;
+
+    // respiración (vida/alpha)
+    p.life = 0.75 + 0.25*Math.sin(p.seed + performance.now()/700);
+
+    drawPetal(p, currentPalette[(Math.floor(p.seed*10)) % currentPalette.length]);
+  }
+
+  requestAnimationFrame(step);
+}
+requestAnimationFrame(step);
+
+/* =================== BURBUJAS =================== */
+const bubbleHost = document.getElementById('bubbles');
+function addBubble(txt){
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.textContent = txt;
+  b.style.setProperty('--dur', (12 + Math.random()*10)+'s');
+  b.style.setProperty('--y', ( -40 + Math.random()*80 )+'vh');
+  b.style.setProperty('--rot', ( -8 + Math.random()*16 )+'deg');
+  b.style.fontSize = `clamp(14px, ${ (2.6 + Math.random()*1.2).toFixed(2) }vw, 22px)`;
+  bubbleHost.appendChild(b);
+  setTimeout(()=> b.remove(), 23000);
+}
+for (let i=0;i<8;i++) setTimeout(()=> addBubble(FRASES[Math.floor(Math.random()*FRASES.length)]), i*900);
+setInterval(()=> addBubble(FRASES[Math.floor(Math.random()*FRASES.length)]), 1400);
+
+/* =================== TEXTO (typewriter) =================== */
+const textEl = document.getElementById('text');
+const cursor = document.getElementById('cursor');
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+async function typeLine(line, sp=30){
+  for(const ch of line){ cursor.insertAdjacentText('beforebegin', ch); await sleep(sp + Math.random()*20); }
+  cursor.insertAdjacentHTML('beforebegin', '<br/>');
+}
+(async()=>{ for(const line of MENSAJE){ await typeLine(line); await sleep(360); } })();
+
+/* =================== MÚSICA AUTOPLAY =================== */
+const music = document.getElementById('music');
+function fadeTo(target=0.9){ let t=setInterval(()=>{ music.volume = Math.min(target,(music.volume||0)+0.05); if(music.volume>=target) clearInterval(t); }, 90); }
+async function tryPlay(){ try{ if(music.paused){ music.volume=0; await music.play(); fadeTo(); } return true }catch(e){ return false } }
+async function ensureAudio(){ if(await tryPlay()) return; let n=0; const id=setInterval(async()=>{ n++; if(await tryPlay() || n>15) clearInterval(id); }, 800); }
+addEventListener('load', ensureAudio);
+addEventListener('visibilitychange', ()=>{ if(!document.hidden) tryPlay(); });
+addEventListener('focus', tryPlay);
+
+/* =================== CONTROLES UI =================== */
+const bg = document.getElementById('bg');
+const palSel = document.getElementById('palette');
+bg.addEventListener('input', e=>{ document.body.style.background = e.target.value; });
+palSel.addEventListener('change', e=>{ currentPalette = palettes[e.target.value] || palettes.pink; });
+</script>
+</body>
+</html>
